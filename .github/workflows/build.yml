@@ -17,11 +17,8 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v3
 
-      - name: Generer le wrapper Gradle
-        run: gradle wrapper --gradle-version 8.7
-
       - name: Tests unitaires
-        run: ./gradlew testDebugUnitTest
+        run: chmod +x gradlew && ./gradlew testDebugUnitTest
 
       - name: Build APK debug
         run: ./gradlew assembleDebug
