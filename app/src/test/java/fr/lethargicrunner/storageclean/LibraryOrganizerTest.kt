@@ -219,4 +219,175 @@ class LibraryOrganizerTest {
             plan.first().destinationRelativePath.contains("Album/Interdit"),
         )
     }
+
+
+    @Test
+    fun identifieUnAlbumComplet() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile("/music/01.mp3", artist = "Artiste", album = "Album", trackNumber = 1, trackTotal = 3),
+                LibraryFile("/music/02.mp3", artist = "Artiste", album = "Album", trackNumber = 2, trackTotal = 3),
+                LibraryFile("/music/03.mp3", artist = "Artiste", album = "Album", trackNumber = 3, trackTotal = 3),
+            ),
+        )
+
+        assertEquals(MusicAlbumStatus.COMPLETE, plan.single().musicStatus)
+    }
+
+    @Test
+    fun identifieUnAlbumIncomplet() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile("/music/01.mp3", artist = "Artiste", album = "Album", trackNumber = 1, trackTotal = 3),
+                LibraryFile("/music/03.mp3", artist = "Artiste", album = "Album", trackNumber = 3, trackTotal = 3),
+            ),
+        )
+
+        assertEquals(MusicAlbumStatus.INCOMPLETE, plan.single().musicStatus)
+    }
+
+    @Test
+    fun conserveUnAlbumIdentifieQuandLeTotalEstInconnu() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile("/music/01.mp3", artist = "Artiste", album = "Album", trackNumber = 1),
+                LibraryFile("/music/02.mp3", artist = "Artiste", album = "Album", trackNumber = 2),
+            ),
+        )
+
+        assertEquals(MusicAlbumStatus.IDENTIFIED, plan.single().musicStatus)
+    }
+
+    @Test
+    fun verifieLaCompletudeDUnAlbumSurDeuxDisques() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile("/music/disc1/01.mp3", artist = "Artiste", album = "Album", trackNumber = 1, trackTotal = 2, discNumber = 1, discTotal = 2),
+                LibraryFile("/music/disc1/02.mp3", artist = "Artiste", album = "Album", trackNumber = 2, trackTotal = 2, discNumber = 1, discTotal = 2),
+                LibraryFile("/music/disc2/01.mp3", artist = "Artiste", album = "Album", trackNumber = 1, trackTotal = 2, discNumber = 2, discTotal = 2),
+                LibraryFile("/music/disc2/02.mp3", artist = "Artiste", album = "Album", trackNumber = 2, trackTotal = 2, discNumber = 2, discTotal = 2),
+            ),
+        )
+
+        assertEquals(MusicAlbumStatus.COMPLETE, plan.single().musicStatus)
+    }
+
+    @Test
+    fun signaleUnDoublonDeNumeroDePisteCommeIncertain() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile("/music/01a.mp3", artist = "Artiste", album = "Album", trackNumber = 1, trackTotal = 2),
+                LibraryFile("/music/01b.mp3", artist = "Artiste", album = "Album", trackNumber = 1, trackTotal = 2),
+            ),
+        )
+
+        assertEquals(MusicAlbumStatus.UNCERTAIN, plan.single().musicStatus)
+    }
+
+
+    @Test
+    fun regroupeParAlbumIdMalgreUnTitreContradictoire() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile("/music/01.mp3", artist = "Artiste", album = "Album A", albumId = "ID-123"),
+                LibraryFile("/music/02.mp3", artist = "Artiste", album = "Album B", albumId = "ID-123"),
+            ),
+        )
+
+        assertEquals(1, plan.size)
+        assertEquals(MusicAlbumStatus.UNCERTAIN, plan.single().musicStatus)
+        assertTrue(plan.single().destinationRelativePath.startsWith("Musique/Albums à identifier/"))
+    }
+
+    @Test
+    fun unAlbumIdSuffitSansTitreNiArtiste() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile("/music/01.mp3", albumId = "ID-456"),
+                LibraryFile("/music/02.mp3", albumId = "ID-456"),
+            ),
+        )
+
+        assertEquals(1, plan.size)
+        assertEquals(MusicAlbumStatus.IDENTIFIED, plan.single().musicStatus)
+        assertTrue(plan.single().destinationRelativePath.startsWith("Musique/Albums à identifier/"))
+    }
+
+    @Test
+    fun accepteUneCompilationAvecAlbumArtistCommun() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile("/music/01.mp3", artist = "Chanteur A", albumArtist = "Compilation", album = "Bande originale"),
+                LibraryFile("/music/02.mp3", artist = "Chanteur B", albumArtist = "Compilation", album = "Bande originale"),
+            ),
+        )
+
+        assertEquals(1, plan.size)
+        assertEquals(MusicAlbumStatus.IDENTIFIED, plan.single().musicStatus)
+        assertEquals("Musique/Artistes/Compilation/Bande originale", plan.single().destinationRelativePath)
+    }
+
+    @Test
+    fun compilationSansAlbumArtistCommunUtiliseDestinationNeutre() {
+        val plan = LibraryOrganizer.plan(
+            listOf(
+                LibraryFile(
+                    "/music/01.mp3",
+                    artist = "Chanteur A",
+                    album = "Bande originale",
+                    albumId = "ID-COMPILATION",
+                ),
+                LibraryFile(
+                    "/music/02.mp3",
+                    artist = "Chanteur B",
+                    album = "Bande originale",
+                    albumId = "ID-COMPILATION",
+                ),
+            ),
+        )
+
+        assertEquals(1, plan.size)
+        assertEquals(MusicAlbumStatus.IDENTIFIED, plan.single().musicStatus)
+        assertEquals(
+            "Musique/Albums à identifier/ID-COMPILATION",
+            plan.single().destinationRelativePath,
+        )
+    }
+
+    @Test
+    fun destinationCompilationSansAlbumArtistNeDependPasDeOrdreDesPistes() {
+        val first = LibraryFile(
+            "/music/01.mp3",
+            artist = "Chanteur A",
+            album = "Bande originale",
+            albumId = "ID-COMPILATION",
+        )
+        val second = LibraryFile(
+            "/music/02.mp3",
+            artist = "Chanteur B",
+            album = "Bande originale",
+            albumId = "ID-COMPILATION",
+        )
+
+        val forward = LibraryOrganizer.plan(listOf(first, second)).single()
+        val reverse = LibraryOrganizer.plan(listOf(second, first)).single()
+
+        assertEquals(forward.destinationRelativePath, reverse.destinationRelativePath)
+        assertEquals(MusicAlbumStatus.IDENTIFIED, forward.musicStatus)
+        assertEquals(MusicAlbumStatus.IDENTIFIED, reverse.musicStatus)
+    }
+
+    @Test
+    fun destinationNeDependPasDeOrdreDesPistesEnCasDeContradiction() {
+        val first = LibraryFile("/music/01.mp3", artist = "Artiste A", album = "Album A", albumId = "ID-789")
+        val second = LibraryFile("/music/02.mp3", artist = "Artiste B", album = "Album B", albumId = "ID-789")
+
+        val forward = LibraryOrganizer.plan(listOf(first, second)).single()
+        val reverse = LibraryOrganizer.plan(listOf(second, first)).single()
+
+        assertEquals(forward.destinationRelativePath, reverse.destinationRelativePath)
+        assertEquals(MusicAlbumStatus.UNCERTAIN, forward.musicStatus)
+        assertEquals(MusicAlbumStatus.UNCERTAIN, reverse.musicStatus)
+    }
+
 }

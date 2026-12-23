@@ -16,7 +16,22 @@ data class LibraryFile(
     val capturedAtMillis: Long? = null,
     val artist: String? = null,
     val album: String? = null,
+    val albumArtist: String? = null,
+    val albumId: String? = null,
+    val year: Int? = null,
+    val trackNumber: Int? = null,
+    val trackTotal: Int? = null,
+    val discNumber: Int? = null,
+    val discTotal: Int? = null,
 )
+
+enum class MusicAlbumStatus(val label: String) {
+    IDENTIFIED("Album identifié"),
+    COMPLETE("Album complet"),
+    INCOMPLETE("Album incomplet"),
+    UNCERTAIN("Album incertain"),
+    ISOLATED("Morceau isolé"),
+}
 
 /**
  * Groupe de classement prévisionnel.
@@ -26,6 +41,7 @@ data class LibraryPlanGroup(
     val destinationRelativePath: String,
     val files: List<LibraryFile>,
     val reason: String,
+    val musicStatus: MusicAlbumStatus? = null,
 )
 
 /**
@@ -58,11 +74,69 @@ object LibraryOrganizer {
 
         return members.map { (key, groupFiles) ->
             val target = targets.getValue(key)
-            LibraryPlanGroup(
-                destinationRelativePath = target.destination,
-                files = groupFiles.toList(),
-                reason = target.reason,
-            )
+
+            if (key.startsWith("music-album:")) {
+                val status = assessAlbum(groupFiles)
+
+                val albumName = groupFiles
+                    .mapNotNull { cleanMetadata(it.album) }
+                    .distinctBy { normalizeKey(it) }
+                    .sortedBy { normalizeKey(it) }
+                    .firstOrNull()
+
+                val albumArtists = groupFiles
+                    .mapNotNull { cleanMetadata(it.albumArtist) }
+                    .distinctBy { normalizeKey(it) }
+
+                val trackArtists = groupFiles
+                    .mapNotNull { cleanMetadata(it.artist) }
+                    .distinctBy { normalizeKey(it) }
+
+                val destinationArtist = when {
+                    albumArtists.size == 1 -> albumArtists.single()
+                    albumArtists.size > 1 -> null
+                    trackArtists.size == 1 -> trackArtists.single()
+                    else -> null
+                }
+
+                val albumId = groupFiles
+                    .mapNotNull { cleanMetadata(it.albumId) }
+                    .distinct()
+                    .singleOrNull()
+
+                val destination = if (
+                    status == MusicAlbumStatus.UNCERTAIN ||
+                    albumName == null ||
+                    destinationArtist == null
+                ) {
+                    val neutralName = albumId?.let { safeSegment(it) }
+                        ?: "Groupe-${sourcePathHash(groupFiles.map { it.path }.sorted().joinToString("|"))}"
+
+                    "Musique/Albums à identifier/$neutralName"
+                } else {
+                    "Musique/Artistes/${safeSegment(destinationArtist)}/${safeSegment(albumName)}"
+                }
+
+                LibraryPlanGroup(
+                    destinationRelativePath = destination,
+                    files = groupFiles.toList(),
+                    reason = albumReason(status),
+                    musicStatus = status,
+                )
+            } else if (key.startsWith("music-source:")) {
+                LibraryPlanGroup(
+                    destinationRelativePath = target.destination,
+                    files = groupFiles.toList(),
+                    reason = "Métadonnées insuffisantes : contexte du dossier source préservé.",
+                    musicStatus = MusicAlbumStatus.ISOLATED,
+                )
+            } else {
+                LibraryPlanGroup(
+                    destinationRelativePath = target.destination,
+                    files = groupFiles.toList(),
+                    reason = target.reason,
+                )
+            }
         }
     }
 
@@ -148,31 +222,42 @@ object LibraryOrganizer {
     }
 
     private fun musicTarget(file: LibraryFile): Target {
-        val artist = file.artist?.trim()?.takeIf { it.isNotEmpty() }
-        val album = file.album?.trim()?.takeIf { it.isNotEmpty() }
+        val artist = cleanMetadata(file.albumArtist)
+            ?: cleanMetadata(file.artist)
+        val album = cleanMetadata(file.album)
+        val albumId = cleanMetadata(file.albumId)
 
-        if (artist != null && album != null) {
-            val destination =
+        if (albumId != null || (artist != null && album != null)) {
+            val destination = if (artist != null && album != null) {
                 "Musique/Artistes/${safeSegment(artist)}/${safeSegment(album)}"
+            } else {
+                "Musique/Albums à identifier/${safeSegment(albumId ?: "Sans identifiant")}"
+            }
+
+            val identity = if (albumId != null) {
+                "id:${normalizeKey(albumId)}"
+            } else {
+                "${normalizeKey(artist!!)}|${normalizeKey(album!!)}"
+            }
 
             return Target(
                 destination = destination,
-                reason = "Piste regroupée avec son album grâce aux métadonnées.",
-                groupingKey = "destination:${normalizeKey(destination)}",
+                reason = "Album regroupé grâce aux métadonnées disponibles.",
+                groupingKey = "music-album:$identity",
             )
         }
 
-        // Métadonnées incomplètes : on préserve le contexte du dossier source.
+        return sourceMusicTarget(file)
+    }
+
+    private fun sourceMusicTarget(file: LibraryFile): Target {
         val parent = File(file.path).parentFile
-        if (parent == null) {
-            return destinationTarget(
-                "Musique/Morceaux isolés",
-                "Métadonnées incomplètes : aucun dossier source identifiable.",
+            ?: return Target(
+                destination = "Musique/Morceaux isolés",
+                reason = "Aucun dossier source identifiable.",
+                groupingKey = "music-source:isolated:${file.path}",
             )
-        }
 
-        // Plusieurs niveaux sont conservés pour limiter les collisions
-        // entre dossiers homonymes provenant de chemins différents.
         val sourceSegments = originalSegments(parent.path).takeLast(3)
         val safeSourcePath = sourceSegments
             .map { safeSegment(it) }
@@ -186,11 +271,121 @@ object LibraryOrganizer {
             "Musique/Autres/$safeSourcePath-$sourceHash"
         }
 
-        return destinationTarget(
-            destination,
-            "Métadonnées incomplètes : contexte du dossier source préservé.",
+        return Target(
+            destination = destination,
+            reason = "Métadonnées insuffisantes : contexte du dossier source préservé.",
+            groupingKey = "music-source:${normalizeKey(parent.path)}",
         )
     }
+
+    private fun assessAlbum(files: List<LibraryFile>): MusicAlbumStatus {
+        if (files.isEmpty()) return MusicAlbumStatus.UNCERTAIN
+
+        val albumIds = files.mapNotNull { cleanMetadata(it.albumId) }
+            .map { normalizeKey(it) }.distinct()
+        val albumNames = files.mapNotNull { cleanMetadata(it.album) }
+            .map { normalizeKey(it) }.distinct()
+        val albumArtists = files.mapNotNull {
+            cleanMetadata(it.albumArtist)
+        }.map { normalizeKey(it) }.distinct()
+
+        if (albumIds.size > 1 || albumNames.size > 1 || albumArtists.size > 1) {
+            return MusicAlbumStatus.UNCERTAIN
+        }
+
+        val discTotals = files.mapNotNull { it.discTotal }.distinct()
+        if (discTotals.size > 1) return MusicAlbumStatus.UNCERTAIN
+
+        val declaredDiscTotal = discTotals.singleOrNull()
+
+        if (files.any {
+                (it.trackNumber != null && it.trackNumber <= 0) ||
+                    (it.trackTotal != null && it.trackTotal <= 0) ||
+                    (it.discNumber != null && it.discNumber <= 0) ||
+                    (it.discTotal != null && it.discTotal <= 0)
+            }
+        ) {
+            return MusicAlbumStatus.UNCERTAIN
+        }
+
+        if (declaredDiscTotal != null &&
+            files.any { it.discNumber != null && it.discNumber > declaredDiscTotal }
+        ) {
+            return MusicAlbumStatus.UNCERTAIN
+        }
+
+        if (declaredDiscTotal != null && declaredDiscTotal > 1) {
+            if (files.any { it.discNumber == null }) {
+                return MusicAlbumStatus.IDENTIFIED
+            }
+        } else if (files.any { it.discNumber != null && it.discNumber != 1 }) {
+            return MusicAlbumStatus.IDENTIFIED
+        }
+
+        if (files.any { it.trackNumber == null || it.trackTotal == null }) {
+            return MusicAlbumStatus.IDENTIFIED
+        }
+
+        val discs = if (declaredDiscTotal != null) {
+            (1..declaredDiscTotal).toList()
+        } else {
+            listOf(1)
+        }
+
+        var missingTrack = false
+
+        for (disc in discs) {
+            val discFiles = files.filter {
+                (it.discNumber ?: 1) == disc
+            }
+
+            if (discFiles.isEmpty()) {
+                missingTrack = true
+                continue
+            }
+
+            val totals = discFiles.mapNotNull { it.trackTotal }.distinct()
+            if (totals.size != 1) return MusicAlbumStatus.UNCERTAIN
+
+            val total = totals.single()
+            val numbers = discFiles.mapNotNull { it.trackNumber }
+
+            if (numbers.any { it > total }) {
+                return MusicAlbumStatus.UNCERTAIN
+            }
+
+            if (numbers.distinct().size != numbers.size) {
+                return MusicAlbumStatus.UNCERTAIN
+            }
+
+            if (numbers.toSet() != (1..total).toSet()) {
+                missingTrack = true
+            }
+        }
+
+        return if (missingTrack) {
+            MusicAlbumStatus.INCOMPLETE
+        } else {
+            MusicAlbumStatus.COMPLETE
+        }
+    }
+
+    private fun albumReason(status: MusicAlbumStatus): String =
+        when (status) {
+            MusicAlbumStatus.IDENTIFIED ->
+                "Album identifié ; complétude impossible à établir avec les métadonnées disponibles."
+            MusicAlbumStatus.COMPLETE ->
+                "Album complet : toutes les pistes attendues sont présentes."
+            MusicAlbumStatus.INCOMPLETE ->
+                "Album incomplet : une ou plusieurs pistes attendues sont absentes."
+            MusicAlbumStatus.UNCERTAIN ->
+                "Album incertain : métadonnées contradictoires ou numérotation ambiguë."
+            MusicAlbumStatus.ISOLATED ->
+                "Morceau isolé : aucune identité d'album exploitable."
+        }
+
+    private fun cleanMetadata(value: String?): String? =
+        value?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun destinationTarget(
         destination: String,
@@ -203,11 +398,10 @@ object LibraryOrganizer {
         )
     }
 
-    private fun originalSegments(path: String): List<String> {
-        return path.replace('\\', '/')
+    private fun originalSegments(path: String): List<String> =
+        path.replace('\\', '/')
             .split('/')
             .filter { it.isNotBlank() }
-    }
 
     private fun normalizedSegments(path: String): List<String> =
         originalSegments(path).map { it.lowercase(Locale.ROOT) }
