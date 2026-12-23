@@ -1,29 +1,13 @@
 package fr.lethargicrunner.storageclean
 
+import fr.lethargicrunner.storageclean.core.LibraryFile
+import fr.lethargicrunner.storageclean.core.LibraryPlanGroup
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
-/**
- * Informations nécessaires pour préparer le classement d'un fichier.
- * Les métadonnées sont facultatives et ne sont jamais inventées.
- */
-data class LibraryFile(
-    val path: String,
-    val modifiedAtMillis: Long? = null,
-    val capturedAtMillis: Long? = null,
-    val artist: String? = null,
-    val album: String? = null,
-    val albumArtist: String? = null,
-    val albumId: String? = null,
-    val year: Int? = null,
-    val trackNumber: Int? = null,
-    val trackTotal: Int? = null,
-    val discNumber: Int? = null,
-    val discTotal: Int? = null,
-)
 
 enum class MusicAlbumStatus(val label: String) {
     IDENTIFIED("Album identifié"),
@@ -33,16 +17,6 @@ enum class MusicAlbumStatus(val label: String) {
     ISOLATED("Morceau isolé"),
 }
 
-/**
- * Groupe de classement prévisionnel.
- * La destination est relative au futur dossier Bibliothèque.
- */
-data class LibraryPlanGroup(
-    val destinationRelativePath: String,
-    val files: List<LibraryFile>,
-    val reason: String,
-    val musicStatus: MusicAlbumStatus? = null,
-)
 
 /**
  * Organisateur en lecture seule.

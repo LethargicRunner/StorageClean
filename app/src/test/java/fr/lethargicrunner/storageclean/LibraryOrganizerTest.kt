@@ -1,4 +1,5 @@
 package fr.lethargicrunner.storageclean
+import fr.lethargicrunner.storageclean.core.LibraryFile
 
 import java.io.File
 import java.time.Instant
