@@ -110,7 +110,7 @@ fun loadTypes(activity: ComponentActivity): MutableMap<String, Boolean> {
     val stored = prefs.getStringSet(KEY_TYPES, null)
     return mutableMapOf<String, Boolean>().apply {
         CATEGORIES.forEach { c ->
-            put(c.name, stored?.contains(c.name) ?: (c.name != "Audio"))
+            put(c.name, stored?.contains(c.name) ?: true)
         }
     }
 }
@@ -607,11 +607,6 @@ fun StorageCleanApp(activity: ComponentActivity) {
                                     )
                                 }
                             }
-                            Text(
-                                "L'audio n'est pas coche par defaut : les doublons MP3 sont deja traites par DupScan.",
-                                fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }

@@ -4,8 +4,6 @@ data class Category(val name: String, val extensions: Set<String>)
 
 /**
  * Categories de fichiers proposées à l'utilisateur.
- * L'audio est présent mais non coche par defaut : les doublons MP3 sont
- * deja traites par DupScan.
  */
 val CATEGORIES = listOf(
     Category("PDF", setOf("pdf")),
