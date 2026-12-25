@@ -1,6 +1,7 @@
-package fr.lethargicrunner.storageclean.core
+package fr.lethargicrunner.storageclean
 
-import fr.lethargicrunner.storageclean.MusicAlbumStatus
+import fr.lethargicrunner.storageclean.core.LibraryFile
+import fr.lethargicrunner.storageclean.music.MusicAlbumStatus
 
 /**
  * Groupe de classement prévisionnel.

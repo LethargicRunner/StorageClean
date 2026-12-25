@@ -1,6 +1,7 @@
 package fr.lethargicrunner.storageclean
-import fr.lethargicrunner.storageclean.core.LibraryFile
 
+import fr.lethargicrunner.storageclean.core.LibraryFile
+import fr.lethargicrunner.storageclean.music.MusicAlbumStatus
 import java.io.File
 import java.time.Instant
 import org.junit.Assert.assertEquals

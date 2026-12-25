@@ -1,21 +1,13 @@
 package fr.lethargicrunner.storageclean
 
 import fr.lethargicrunner.storageclean.core.LibraryFile
-import fr.lethargicrunner.storageclean.core.LibraryPlanGroup
+import fr.lethargicrunner.storageclean.music.MusicAlbumStatus
 import java.io.File
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 
-
-enum class MusicAlbumStatus(val label: String) {
-    IDENTIFIED("Album identifié"),
-    COMPLETE("Album complet"),
-    INCOMPLETE("Album incomplet"),
-    UNCERTAIN("Album incertain"),
-    ISOLATED("Morceau isolé"),
-}
 
 
 /**
